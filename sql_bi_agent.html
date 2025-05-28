@@ -285,6 +285,17 @@
             background: #78350f;
             color: #fcd34d;
         }
+        
+        /* Table tab styling */
+        .table-tab {
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .table-tab.active {
+            background: #2563eb;
+            color: white;
+        }
     </style>
 </head>
 <body class="bg-gray-50 dark:bg-gray-900 min-h-screen transition-colors duration-200">
@@ -394,9 +405,23 @@
                 <div id="dataSourceConfig" class="card p-6 hidden">
                     <!-- File Upload -->
                     <div id="fileConfig" class="hidden">
-                        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-3">Upload Data File</h3>
-                        <input type="file" id="fileInput" accept=".csv,.xlsx,.xls,.json" class="w-full p-3 rounded-lg input-field">
-                        <p class="text-sm mt-2 text-gray-500 dark:text-gray-400">Supported: CSV, Excel, JSON</p>
+                        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-3">Upload Data Files</h3>
+                        
+                        <!-- Multiple File Upload -->
+                        <div class="space-y-3">
+                            <input type="file" id="fileInput" accept=".csv,.xlsx,.xls,.json" multiple class="w-full p-3 rounded-lg input-field">
+                            <p class="text-sm text-gray-500 dark:text-gray-400">
+                                <strong>Multiple files supported!</strong> Select multiple CSV, Excel, or JSON files to enable JOIN operations.
+                            </p>
+                            
+                            <!-- File List Display -->
+                            <div id="selectedFiles" class="hidden">
+                                <h4 class="font-medium text-gray-700 dark:text-gray-300 mb-2">Selected Files:</h4>
+                                <ul id="fileList" class="space-y-1 text-sm text-gray-600 dark:text-gray-400">
+                                    <!-- Files will be listed here -->
+                                </ul>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Database Configuration -->
@@ -428,24 +453,47 @@
 
                     <!-- URL Configuration -->
                     <div id="urlConfig" class="hidden">
-                        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-3">Data URL</h3>
-                        <input type="text" id="dataUrl" placeholder="Enter data URL (e.g., Kaggle dataset URL)" class="w-full p-3 rounded-lg input-field">
+                        <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-3">Data URLs</h3>
+                        
+                        <!-- Multiple URL Input -->
+                        <div class="space-y-3">
+                            <div id="urlInputs">
+                                <div class="url-input-group flex gap-2 mb-2">
+                                    <input type="text" placeholder="Enter data URL (e.g., Kaggle dataset URL)" class="url-input flex-1 p-3 rounded-lg input-field">
+                                    <button onclick="addUrlInput()" class="px-3 py-3 rounded-lg btn-secondary" title="Add another URL">
+                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+                            <p class="text-sm text-gray-500 dark:text-gray-400">
+                                Add multiple URLs to load several datasets for JOIN operations.
+                            </p>
+                        </div>
                     </div>
 
                     <button onclick="connectDataSource()" class="mt-4 w-full p-3 rounded-lg btn-primary font-semibold">
-                        Connect to Data Source
+                        Connect to Data Source(s)
                     </button>
                 </div>
 
-                <!-- Schema Display -->
+                <!-- Enhanced Schema Display for Multiple Tables -->
                 <div id="schemaDisplay" class="card p-6 hidden">
                     <div class="flex justify-between items-center mb-3">
-                        <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Data Schema</h3>
-                        <button onclick="showSchemaStats()" class="text-sm px-3 py-1 rounded-lg btn-secondary">
-                            View Stats
-                        </button>
+                        <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
+                            Data Schema <span id="tableCount" class="text-sm font-normal text-gray-500"></span>
+                        </h3>
+                        <div class="flex gap-2">
+                            <button onclick="showRelationships()" class="text-sm px-3 py-1 rounded-lg btn-secondary">
+                                View Relationships
+                            </button>
+                            <button onclick="showSchemaStats()" class="text-sm px-3 py-1 rounded-lg btn-secondary">
+                                View Stats
+                            </button>
+                        </div>
                     </div>
-                    <div id="schemaContent" class="space-y-2 max-h-60 overflow-y-auto">
+                    <div id="schemaContent" class="space-y-2 max-h-96 overflow-y-auto">
                         <!-- Schema will be displayed here -->
                     </div>
                 </div>
@@ -681,7 +729,7 @@
         };
 
         // Query suggestions
-        const querySuggestions = [
+        let querySuggestions = [
             "Show me all data from {table}",
             "Count the total number of records",
             "Find the top 10 {column} by {metric}",
@@ -764,6 +812,24 @@
             // Setup keyboard shortcuts
             setupKeyboardShortcuts();
 
+            // Setup file input listener
+            document.getElementById('fileInput').addEventListener('change', function(e) {
+                const files = e.target.files;
+                if (files.length > 0) {
+                    const fileListDiv = document.getElementById('selectedFiles');
+                    const fileList = document.getElementById('fileList');
+                    
+                    fileListDiv.classList.remove('hidden');
+                    fileList.innerHTML = '';
+                    
+                    for (let i = 0; i < files.length; i++) {
+                        const li = document.createElement('li');
+                        li.innerHTML = `• ${files[i].name} <span class="text-gray-400">(${(files[i].size / 1024).toFixed(2)} KB)</span>`;
+                        fileList.appendChild(li);
+                    }
+                }
+            });
+
             console.log('SQL BI Agent initialized');
         }
 
@@ -771,6 +837,27 @@
         function updateCharCount() {
             const count = document.getElementById('queryInput').value.length;
             document.getElementById('charCount').textContent = `${count} characters`;
+        }
+
+        // Add URL input field
+        function addUrlInput() {
+            const urlInputsDiv = document.getElementById('urlInputs');
+            const newInputGroup = document.createElement('div');
+            newInputGroup.className = 'url-input-group flex gap-2 mb-2';
+            newInputGroup.innerHTML = `
+                <input type="text" placeholder="Enter another data URL" class="url-input flex-1 p-3 rounded-lg input-field">
+                <button onclick="removeUrlInput(this)" class="px-3 py-3 rounded-lg btn-secondary text-red-500" title="Remove this URL">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            `;
+            urlInputsDiv.appendChild(newInputGroup);
+        }
+
+        // Remove URL input field
+        function removeUrlInput(button) {
+            button.closest('.url-input-group').remove();
         }
 
         // Show query suggestions
@@ -783,8 +870,14 @@
                 return;
             }
 
+            // Get suggestions based on whether we have multiple tables
+            let suggestions = querySuggestions;
+            if (state.schema && state.schema.tables && state.schema.tables.length > 1) {
+                suggestions = getMultiTableSuggestions();
+            }
+
             // Get relevant suggestions
-            const relevantSuggestions = querySuggestions
+            const relevantSuggestions = suggestions
                 .map(s => {
                     if (state.schema && state.schema.tables.length > 0) {
                         const table = state.schema.tables[0];
@@ -810,6 +903,36 @@
             }
         }
 
+        // Get multi-table suggestions
+        function getMultiTableSuggestions() {
+            const suggestions = [
+                "Show all data from {table1}",
+                "Join {table1} and {table2} on {column}",
+                "Find all {table1} records with matching {table2} records",
+                "Show {table1} data along with related {table2} information",
+                "Count records in each table",
+                "Find records that exist in {table1} but not in {table2}",
+                "Combine data from all tables",
+                "Show summary statistics across all tables",
+                "Find common values between tables",
+                "Show all players from all teams",
+                "Find players who played for multiple teams",
+                "Compare team compositions"
+            ];
+            
+            if (state.schema && state.schema.tables.length > 1) {
+                const table1 = state.schema.tables[0].name;
+                const table2 = state.schema.tables[1].name;
+                return suggestions.map(s => 
+                    s.replace('{table1}', table1)
+                     .replace('{table2}', table2)
+                     .replace('{column}', 'id')
+                );
+            }
+            
+            return suggestions;
+        }
+
         function useSuggestion(suggestion) {
             document.getElementById('queryInput').value = suggestion;
             document.getElementById('querySuggestions').classList.add('hidden');
@@ -828,9 +951,16 @@
             const template = sqlTemplates[templateKey];
             if (template && state.schema) {
                 // Update query input with natural language version
-                document.getElementById('queryInput').value = template.nlQuery
-                    .replace('{table}', state.schema.tables[0]?.name || 'table')
-                    .replace('{column}', state.schema.tables[0]?.columns[0]?.name || 'column');
+                let query = template.nlQuery;
+                if (state.schema.tables.length > 1 && templateKey === 'join') {
+                    query = query.replace('{table1}', state.schema.tables[0]?.name || 'table1')
+                                 .replace('{table2}', state.schema.tables[1]?.name || 'table2');
+                } else {
+                    query = query.replace('{table}', state.schema.tables[0]?.name || 'table')
+                                 .replace('{column}', state.schema.tables[0]?.columns[0]?.name || 'column');
+                }
+                
+                document.getElementById('queryInput').value = query;
                 
                 // Highlight selected template
                 document.querySelectorAll('.template-card').forEach(card => {
@@ -970,7 +1100,7 @@
             });
         }
 
-        // Connect to data source
+        // Connect to data source - Updated for multiple files
         async function connectDataSource() {
             showLoading(true);
             
@@ -980,23 +1110,24 @@
                 switch(state.selectedDataSource) {
                     case 'file':
                         const fileInput = document.getElementById('fileInput');
-                        const file = fileInput.files[0];
+                        const files = fileInput.files;
                         
-                        if (!file) {
-                            alert('Please select a file');
+                        if (!files || files.length === 0) {
+                            alert('Please select at least one file');
                             showLoading(false);
                             return;
                         }
                         
-                        // Upload file to backend
+                        // Upload multiple files
                         const formData = new FormData();
-                        formData.append('file', file);
+                        for (let i = 0; i < files.length; i++) {
+                            formData.append('files', files[i]);
+                        }
                         
-                        response = await fetch('http://localhost:5000/api/upload-file', {
+                        response = await fetch('http://localhost:5000/api/upload-multiple-files', {
                             method: 'POST',
                             body: formData
                         });
-                        
                         break;
                         
                     case 'database':
@@ -1039,19 +1170,31 @@
                         break;
                         
                     case 'url':
-                        // URL data source
-                        const urlConfig = {
-                            url: document.getElementById('dataUrl').value
-                        };
+                        // Collect all URLs
+                        const urlInputs = document.querySelectorAll('.url-input');
+                        const urls = Array.from(urlInputs)
+                            .map(input => input.value.trim())
+                            .filter(url => url.length > 0);
                         
-                        response = await fetch('http://localhost:5000/api/connect-url', {
+                        if (urls.length === 0) {
+                            alert('Please enter at least one URL');
+                            showLoading(false);
+                            return;
+                        }
+                        
+                        response = await fetch('http://localhost:5000/api/connect-multiple-urls', {
                             method: 'POST',
                             headers: {
                                 'Content-Type': 'application/json',
                             },
-                            body: JSON.stringify(urlConfig)
+                            body: JSON.stringify({ urls: urls })
                         });
                         break;
+                        
+                    default:
+                        alert('This data source type is not yet implemented');
+                        showLoading(false);
+                        return;
                 }
                 
                 const data = await response.json();
@@ -1064,15 +1207,13 @@
                 state.connectedData = data;
                 state.schema = data.schema;
                 
-                // Display schema
-                displaySchema(data.schema);
+                // Display enhanced schema
+                displayEnhancedSchema(data.schema);
                 
                 // Show success message with data info
-                if (data.row_count) {
-                    alert(`Successfully connected! Loaded ${data.row_count} rows and ${data.column_count} columns.`);
-                } else {
-                    alert('Successfully connected to data source!');
-                }
+                const tableCount = data.schema.tables.length;
+                const totalRows = data.schema.tables.reduce((sum, table) => sum + (table.row_count || 0), 0);
+                alert(`Successfully connected! Loaded ${tableCount} table(s) with ${totalRows.toLocaleString()} total rows.`);
                 
             } catch (error) {
                 console.error('Connection error:', error);
@@ -1082,22 +1223,53 @@
             showLoading(false);
         }
 
-        // Display schema
-        function displaySchema(schema) {
+        // Enhanced schema display for multiple tables
+        function displayEnhancedSchema(schema) {
             state.schema = schema;
             const schemaContent = document.getElementById('schemaContent');
-            schemaContent.innerHTML = '';
+            const tableCount = document.getElementById('tableCount');
             
-            schema.tables.forEach(table => {
-                const tableDiv = document.createElement('div');
-                tableDiv.className = 'schema-table p-3 mb-2';
+            schemaContent.innerHTML = '';
+            tableCount.textContent = `(${schema.tables.length} table${schema.tables.length > 1 ? 's' : ''})`;
+            
+            // Create tabs for multiple tables if more than 3
+            if (schema.tables.length > 3) {
+                const tabContainer = document.createElement('div');
+                tabContainer.className = 'flex flex-wrap gap-2 mb-4 border-b border-gray-200 dark:border-gray-700';
                 
-                let tableHTML = `<h4 class="font-semibold text-gray-900 dark:text-white mb-2">${table.name}</h4><ul class="text-sm space-y-1">`;
+                schema.tables.forEach((table, index) => {
+                    const tabButton = document.createElement('button');
+                    tabButton.className = `table-tab px-3 py-2 text-sm font-medium ${index === 0 ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`;
+                    tabButton.textContent = table.name;
+                    tabButton.onclick = () => showTableSchema(index);
+                    tabContainer.appendChild(tabButton);
+                });
+                
+                schemaContent.appendChild(tabContainer);
+            }
+            
+            // Display all tables
+            schema.tables.forEach((table, index) => {
+                const tableDiv = document.createElement('div');
+                tableDiv.className = `schema-table p-3 mb-2 ${index > 0 && schema.tables.length <= 3 ? 'mt-4' : ''} ${schema.tables.length > 3 && index > 0 ? 'hidden' : ''}`;
+                tableDiv.id = `table-schema-${index}`;
+                
+                let tableHTML = `
+                    <div class="flex justify-between items-center mb-2">
+                        <h4 class="font-semibold text-gray-900 dark:text-white">${table.name}</h4>
+                        <div class="flex items-center gap-2">
+                            ${table.row_count ? `<span class="text-sm text-gray-500 dark:text-gray-400">${table.row_count.toLocaleString()} rows</span>` : ''}
+                            ${table.source_file ? `<span class="text-xs text-gray-400 dark:text-gray-500">${table.source_file}</span>` : ''}
+                        </div>
+                    </div>
+                    <ul class="text-sm space-y-1">`;
                 
                 table.columns.forEach(col => {
                     let colHTML = `<li class="pl-3 text-gray-600 dark:text-gray-400">• ${col.name} <span class="text-blue-600 dark:text-blue-400 font-mono">${col.type}</span>`;
                     if (col.primary) colHTML += ' <span class="text-amber-600 dark:text-amber-400 font-semibold">[PK]</span>';
                     if (col.foreign) colHTML += ` <span class="text-green-600 dark:text-green-400 font-semibold">[FK: ${col.foreign}]</span>`;
+                    if (col.nullable === false) colHTML += ' <span class="text-red-600 dark:text-red-400 text-xs">[NOT NULL]</span>';
+                    if (col.unique_values && col.unique_values < 10) colHTML += ` <span class="text-purple-600 dark:text-purple-400 text-xs">[${col.unique_values} unique]</span>`;
                     colHTML += '</li>';
                     tableHTML += colHTML;
                 });
@@ -1110,22 +1282,115 @@
             document.getElementById('schemaDisplay').classList.remove('hidden');
         }
 
-        // Show schema statistics
-        function showSchemaStats() {
-            if (!state.connectedData) return;
+        // Show specific table schema (for tabs)
+        function showTableSchema(index) {
+            // Update tab styles
+            document.querySelectorAll('.table-tab').forEach((tab, i) => {
+                if (i === index) {
+                    tab.classList.add('border-b-2', 'border-blue-500', 'text-blue-600');
+                    tab.classList.remove('text-gray-500', 'hover:text-gray-700', 'dark:text-gray-400', 'dark:hover:text-gray-200');
+                } else {
+                    tab.classList.remove('border-b-2', 'border-blue-500', 'text-blue-600');
+                    tab.classList.add('text-gray-500', 'hover:text-gray-700', 'dark:text-gray-400', 'dark:hover:text-gray-200');
+                }
+            });
             
-            let statsMessage = 'Data Statistics:\n\n';
-            if (state.connectedData.row_count) {
-                statsMessage += `Total Rows: ${state.connectedData.row_count.toLocaleString()}\n`;
-                statsMessage += `Total Columns: ${state.connectedData.column_count}\n`;
+            // Show/hide tables
+            document.querySelectorAll('[id^="table-schema-"]').forEach((div, i) => {
+                div.classList.toggle('hidden', i !== index);
+            });
+        }
+
+        // Show relationships between tables
+        function showRelationships() {
+            if (!state.schema || state.schema.tables.length < 2) {
+                alert('No relationships to show. Upload multiple related tables to see relationships.');
+                return;
             }
             
-            if (state.schema && state.schema.tables) {
-                statsMessage += `\nTables: ${state.schema.tables.length}\n`;
-                state.schema.tables.forEach(table => {
-                    statsMessage += `\n${table.name}:\n`;
-                    statsMessage += `  - Columns: ${table.columns.length}\n`;
+            // Get relationships from backend response if available
+            if (state.connectedData && state.connectedData.relationships) {
+                let message = 'Detected Relationships:\n\n';
+                state.connectedData.relationships.forEach(rel => {
+                    message += `${rel.table1}.${rel.column1} ↔ ${rel.table2}.${rel.column2}\n`;
                 });
+                message += '\nYou can use these relationships in JOIN queries!';
+                alert(message);
+                return;
+            }
+            
+            // Otherwise, detect potential relationships based on column names
+            let relationships = [];
+            
+            state.schema.tables.forEach((table1, i) => {
+                state.schema.tables.forEach((table2, j) => {
+                    if (i >= j) return; // Avoid duplicates
+                    
+                    table1.columns.forEach(col1 => {
+                        table2.columns.forEach(col2 => {
+                            // Check for matching column names that might indicate relationships
+                            if (col1.name === col2.name || 
+                                col1.name === `${table2.name}_id` || 
+                                col2.name === `${table1.name}_id` ||
+                                (col1.name === 'player_name' && col2.name === 'player_name')) {
+                                relationships.push({
+                                    table1: table1.name,
+                                    column1: col1.name,
+                                    table2: table2.name,
+                                    column2: col2.name
+                                });
+                            }
+                        });
+                    });
+                });
+            });
+            
+            if (relationships.length > 0) {
+                let message = 'Potential Relationships Detected:\n\n';
+                relationships.forEach(rel => {
+                    message += `${rel.table1}.${rel.column1} ↔ ${rel.table2}.${rel.column2}\n`;
+                });
+                message += '\nYou can use these relationships in JOIN queries!\n\n';
+                message += 'Example: "Show all players who appear in multiple teams"';
+                alert(message);
+            } else {
+                alert('No obvious relationships detected. You can still join tables using any columns with matching values.\n\nFor IPL data, try joining on: player_name, nationality, or role');
+            }
+        }
+
+        // Show schema statistics
+        function showSchemaStats() {
+            if (!state.schema) return;
+            
+            let statsMessage = 'Data Statistics:\n\n';
+            
+            state.schema.tables.forEach(table => {
+                statsMessage += `Table: ${table.name}\n`;
+                if (table.row_count) {
+                    statsMessage += `  - Rows: ${table.row_count.toLocaleString()}\n`;
+                }
+                statsMessage += `  - Columns: ${table.columns.length}\n`;
+                
+                // Count column types
+                const typeCounts = {};
+                table.columns.forEach(col => {
+                    typeCounts[col.type] = (typeCounts[col.type] || 0) + 1;
+                });
+                
+                Object.entries(typeCounts).forEach(([type, count]) => {
+                    statsMessage += `  - ${type}: ${count} columns\n`;
+                });
+                
+                statsMessage += '\n';
+            });
+            
+            if (state.schema.tables.length > 1) {
+                const totalRows = state.schema.tables.reduce((sum, table) => sum + (table.row_count || 0), 0);
+                const totalColumns = state.schema.tables.reduce((sum, table) => sum + table.columns.length, 0);
+                statsMessage += `Total across all tables:\n`;
+                statsMessage += `  - Tables: ${state.schema.tables.length}\n`;
+                statsMessage += `  - Total Rows: ${totalRows.toLocaleString()}\n`;
+                statsMessage += `  - Total Columns: ${totalColumns}\n`;
             }
             
             alert(statsMessage);
@@ -1337,7 +1602,7 @@
                         if (typeof value === 'number') {
                             value = value.toLocaleString();
                         }
-                        tableHTML += `<td class="p-3 border-b border-gray-100 dark:border-gray-700 text-gray-600 dark:text-gray-300 whitespace-nowrap">${value}</td>`;
+                        tableHTML += `<td class="p-3 border-b border-gray-100 dark:border-gray-700 text-gray-600 dark:text-gray-300 whitespace-nowrap">${value !== null && value !== undefined ? value : ''}</td>`;
                     });
                     tableHTML += '</tr>';
                 });
@@ -1393,7 +1658,7 @@
             // Create chart based on data structure
             const labels = state.lastResults.map((row, index) => {
                 // Try to find a good label column (name, date, id, etc.)
-                const labelCandidates = ['name', 'first_name', 'last_name', 'date', 'category', 'product', 'title'];
+                const labelCandidates = ['player_name', 'name', 'first_name', 'last_name', 'date', 'category', 'product', 'title', 'team'];
                 for (const candidate of labelCandidates) {
                     if (row[candidate]) return row[candidate];
                 }
@@ -1487,7 +1752,7 @@
                         if (typeof value === 'string' && (value.includes(',') || value.includes('\n') || value.includes('"'))) {
                             return `"${value.replace(/"/g, '""')}"`;
                         }
-                        return value;
+                        return value !== null && value !== undefined ? value : '';
                     }).join(',')
                 )
             ].join('\n');
@@ -1548,6 +1813,9 @@
                     if (line.match(/^\d+\./)) {
                         return `<div class="mt-2"><strong>${line}</strong></div>`;
                     }
+                    if (line.includes('•')) {
+                        return `<div class="ml-4">${line}</div>`;
+                    }
                     return `<div>${line}</div>`;
                 })
                 .join('');
@@ -1565,7 +1833,8 @@
                 sql: sql,
                 resultCount: results ? results.length : 0,
                 model: document.getElementById('gptModel').value,
-                executionTime: null
+                executionTime: null,
+                tableCount: state.schema ? state.schema.tables.length : 1
             };
             
             state.queryHistory.unshift(historyItem);
@@ -1600,6 +1869,7 @@
                     <div class="flex justify-between items-center">
                         <span class="text-xs text-gray-500 dark:text-gray-400">${item.timestamp}</span>
                         <div class="flex gap-2">
+                            ${item.tableCount > 1 ? `<span class="text-xs text-purple-600 dark:text-purple-400">${item.tableCount} tables</span>` : ''}
                             ${item.resultCount ? `<span class="text-xs text-blue-600 dark:text-blue-400">${item.resultCount} rows</span>` : ''}
                             ${item.executionTime ? `<span class="text-xs text-green-600 dark:text-green-400">${item.executionTime}ms</span>` : ''}
                         </div>
@@ -1633,7 +1903,8 @@
                 sql: item.sql,
                 model: item.model,
                 resultCount: item.resultCount,
-                executionTime: item.executionTime
+                executionTime: item.executionTime,
+                tableCount: item.tableCount
             }));
             
             const jsonContent = JSON.stringify(historyData, null, 2);
