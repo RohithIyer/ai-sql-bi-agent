@@ -1,0 +1,93 @@
+name: amazon_sales_analytics
+version: "1.0"
+description: Business definitions for Amazon 2025 e-commerce order and revenue analytics.
+
+business_rules:
+  - "Unless the user explicitly asks for gross sales, GMV, or all orders including cancelled/pending, 'revenue' and 'sales' refer to realized_revenue (orders with status = 'Completed')."
+  - "The date column is stored as DD-MM-YY text; always parse it with strptime(date, '%d-%m-%y') for chronological sorting, month/quarter grouping, or date filtering."
+  - "Order status values are 'Completed', 'Pending', and 'Cancelled'."
+
+metrics:
+  realized_revenue:
+    description: Total sales value from completed orders only (excludes cancelled and pending orders).
+    expression: "SUM(CASE WHEN status = 'Completed' THEN total_sales ELSE 0 END)"
+    synonyms:
+      - revenue
+      - net revenue
+      - net sales
+      - realized sales
+      - completed revenue
+    table: amazon_sales_2025
+    format: currency
+
+  gross_order_value:
+    description: Total order value across all statuses including completed, pending, and cancelled orders.
+    expression: "SUM(total_sales)"
+    synonyms:
+      - gross sales
+      - gmv
+      - gross merchandise value
+      - total order value
+    table: amazon_sales_2025
+    format: currency
+
+  completed_orders:
+    description: Count of distinct orders with status = 'Completed'.
+    expression: "COUNT(DISTINCT CASE WHEN status = 'Completed' THEN order_id END)"
+    synonyms:
+      - fulfilled orders
+      - successful orders
+    table: amazon_sales_2025
+    format: integer
+
+  cancellation_rate:
+    description: Percentage of all orders that were cancelled.
+    expression: "ROUND(100.0 * SUM(CASE WHEN status = 'Cancelled' THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 2)"
+    synonyms:
+      - cancel rate
+      - cancelled percentage
+    table: amazon_sales_2025
+    format: percent
+
+  average_order_value:
+    description: Average realized revenue per completed order.
+    expression: "ROUND(SUM(CASE WHEN status = 'Completed' THEN total_sales ELSE 0 END) / NULLIF(COUNT(DISTINCT CASE WHEN status = 'Completed' THEN order_id END), 0), 2)"
+    synonyms:
+      - aov
+      - avg order value
+      - average ticket size
+    table: amazon_sales_2025
+    format: currency
+
+tables:
+  amazon_sales_2025:
+    description: Order-level e-commerce transactions for 2025.
+    columns:
+      order_id:
+        description: Unique order identifier (e.g., ORD0001).
+      date:
+        description: Order date formatted as DD-MM-YY.
+        date_format: "%d-%m-%y"
+      product:
+        description: Purchased product name.
+      category:
+        description: Product category (e.g., Electronics, Footwear, Clothing, Home Appliances).
+      price:
+        description: Unit price in USD.
+      quantity:
+        description: Units ordered in the transaction.
+      total_sales:
+        description: Line total (price * quantity) in USD.
+      customer_name:
+        description: Customer full name.
+        sensitive: true
+      customer_location:
+        description: Customer city.
+        synonyms:
+          - city
+          - location
+          - region
+      payment_method:
+        description: Payment instrument (Credit Card, Debit Card, PayPal, Amazon Pay, Gift Card).
+      status:
+        description: Fulfillment status (Completed, Pending, Cancelled).

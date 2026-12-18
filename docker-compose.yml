@@ -1,0 +1,16 @@
+services:
+  ai-sql-bi-agent:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      SESSION_STORAGE_DIR: /app/data/sessions
+    volumes:
+      - session_data:/app/data/sessions
+    restart: unless-stopped
+
+volumes:
+  session_data:

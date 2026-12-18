@@ -1,0 +1,43 @@
+name: ipl_auction_analytics
+version: "1.0"
+description: Business definitions for multi-team IPL player auction analysis.
+
+business_rules:
+  - "Each franchise squad is stored in a separate table named <team>_players_list (e.g., csk_players_list, mi_players_list)."
+  - "When comparing across multiple teams or finding league-wide top players, combine team tables using UNION ALL and include a literal team column (e.g., SELECT 'CSK' AS team, player, base_price, winning_bid, capped_uncapped FROM csk_players_list)."
+  - "base_price and winning_bid are stored in INR."
+
+metrics:
+  total_squad_spend:
+    description: Total auction spend across players.
+    expression: "SUM(winning_bid)"
+    synonyms:
+      - total spend
+      - purse spent
+      - squad cost
+    format: currency
+
+  average_winning_bid:
+    description: Mean auction price paid per player.
+    expression: "ROUND(AVG(winning_bid), 2)"
+    synonyms:
+      - average price
+      - avg bid
+    format: currency
+
+  bid_premium:
+    description: Dollar/INR amount paid above a player's base price.
+    expression: "winning_bid - base_price"
+    synonyms:
+      - markup
+      - over base price
+      - auction premium
+    format: currency
+
+  capped_player_share:
+    description: Percentage of players who are Capped.
+    expression: "ROUND(100.0 * SUM(CASE WHEN LOWER(capped_uncapped) = 'capped' THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 2)"
+    synonyms:
+      - capped percentage
+      - capped ratio
+    format: percent

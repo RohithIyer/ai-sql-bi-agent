@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI SQL BI Agent — Self-Service Analytics Platform</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-brand">
+            <h1>AI SQL BI Agent <span class="badge">v2.0</span></h1>
+            <p class="subtitle">DuckDB &bull; SQLGlot Sandbox &bull; YAML Semantic Layer &bull; LangGraph</p>
+        </div>
+        <div class="topbar-actions">
+            <select id="modelSelect" class="control" aria-label="LLM Model">
+                <option value="gpt-4.1-mini" selected>gpt-4.1-mini</option>
+                <option value="gpt-5-mini">gpt-5-mini</option>
+            </select>
+            <button id="themeToggleBtn" class="btn btn-secondary" type="button">Toggle Theme</button>
+            <button id="deleteSessionBtn" class="btn btn-danger" type="button">Reset Session</button>
+        </div>
+    </header>
+
+    <div id="statusBanner" class="banner hidden" role="status"></div>
+
+    <main class="layout">
+        <!-- Left Sidebar: Data Sources, Schema & Semantic Layer -->
+        <aside class="sidebar">
+            <section class="card">
+                <h2>Quick Start Samples</h2>
+                <p class="muted">Loads dataset + matching YAML semantic layer into your isolated DuckDB session.</p>
+                <div class="btn-row">
+                    <button id="loadAmazonBtn" class="btn btn-primary" type="button">Amazon Sales 2025</button>
+                    <button id="loadIplBtn" class="btn btn-secondary" type="button">IPL Auction (10 Teams)</button>
+                </div>
+            </section>
+
+            <section class="card">
+                <h2>Upload Files</h2>
+                <p class="muted">CSV, Excel (.xlsx/.xls), JSON, or Parquet (max 25 MB).</p>
+                <input id="fileInput" type="file" accept=".csv,.xlsx,.xls,.json,.parquet" multiple class="control">
+                <button id="uploadBtn" class="btn btn-primary full-width" type="button">Upload to Session</button>
+            </section>
+
+            <section class="card">
+                <h2>Load from Public URL</h2>
+                <input id="urlInput" type="url" placeholder="https://example.com/data.csv" class="control">
+                <button id="loadUrlBtn" class="btn btn-secondary full-width" type="button">Fetch URL</button>
+            </section>
+
+            <section class="card">
+                <div class="section-header">
+                    <h2>Schema</h2>
+                    <span id="tableCountBadge" class="pill">0 tables</span>
+                </div>
+                <div id="schemaContainer" class="scroll-box">
+                    <p class="muted">No tables loaded yet.</p>
+                </div>
+            </section>
+
+            <section class="card">
+                <div class="section-header">
+                    <h2>Semantic Layer</h2>
+                    <span id="semanticBadge" class="pill">None</span>
+                </div>
+                <div id="semanticContainer" class="scroll-box">
+                    <p class="muted">No semantic model attached.</p>
+                </div>
+                <details class="yaml-editor">
+                    <summary>Attach Custom Semantic YAML</summary>
+                    <textarea id="semanticYamlInput" rows="6" class="control mono" placeholder="name: my_model&#10;metrics:&#10;  net_revenue: ..."></textarea>
+                    <button id="attachSemanticBtn" class="btn btn-secondary full-width" type="button">Attach YAML</button>
+                </details>
+            </section>
+        </aside>
+
+        <!-- Main Workspace: Ask, SQL Editor, Results & Charts -->
+        <section class="workspace">
+            <section class="card">
+                <h2>Ask a Business Question</h2>
+                <textarea id="questionInput" rows="3" class="control" placeholder="e.g., What is our realized revenue and cancellation rate by product category?"></textarea>
+                <div class="action-bar">
+                    <span class="muted">Press Ctrl+Enter to ask</span>
+                    <button id="askBtn" class="btn btn-success" type="button">Ask AI Analyst</button>
+                </div>
+            </section>
+
+            <section id="insightCard" class="card hidden">
+                <div class="section-header">
+                    <h2>Analysis &amp; Telemetry</h2>
+                    <div id="telemetryBadges" class="badge-group"></div>
+                </div>
+                <p id="explanationText"></p>
+                <div id="traceBadges" class="trace-row"></div>
+            </section>
+
+            <section class="card">
+                <div class="section-header">
+                    <h2>SQL Editor (Read-Only DuckDB)</h2>
+                    <div class="btn-row">
+                        <button id="executeSqlBtn" class="btn btn-primary" type="button">Execute</button>
+                        <button id="explainSqlBtn" class="btn btn-secondary" type="button">Explain</button>
+                        <button id="optimizeSqlBtn" class="btn btn-secondary" type="button">Optimize</button>
+                        <button id="copySqlBtn" class="btn btn-secondary" type="button">Copy</button>
+                    </div>
+                </div>
+                <textarea id="sqlEditor" rows="6" class="control mono" placeholder="Generated or manual read-only DuckDB SELECT query..."></textarea>
+                <div id="sqlAuxOutput" class="aux-box hidden"></div>
+            </section>
+
+            <section id="resultsCard" class="card hidden">
+                <div class="section-header">
+                    <h2>Results</h2>
+                    <div class="btn-row">
+                        <span id="resultStatsBadge" class="pill"></span>
+                        <button id="viewTableBtn" class="btn btn-primary" type="button">Table</button>
+                        <button id="viewChartBtn" class="btn btn-secondary" type="button">Chart</button>
+                        <button id="exportCsvBtn" class="btn btn-secondary" type="button">Export CSV</button>
+                    </div>
+                </div>
+                <div id="truncationNote" class="note hidden"></div>
+                <div id="tableView">
+                    <div id="tableWrapper" class="table-wrapper"></div>
+                    <div id="paginationBar" class="pagination hidden">
+                        <button id="prevPageBtn" class="btn btn-secondary" type="button">Previous</button>
+                        <span id="pageIndicator" class="muted"></span>
+                        <button id="nextPageBtn" class="btn btn-secondary" type="button">Next</button>
+                    </div>
+                </div>
+                <div id="chartView" class="chart-box hidden">
+                    <canvas id="resultsChart"></canvas>
+                </div>
+            </section>
+        </section>
+    </main>
+
+    <div id="loadingOverlay" class="overlay hidden" aria-live="polite">
+        <div class="spinner-box">
+            <div class="spinner"></div>
+            <p id="loadingText">Processing...</p>
+        </div>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
